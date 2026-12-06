@@ -48,7 +48,7 @@ choice MRUBYC_STRING_SIZE_T
         bool "32 bits (uint32_t)"
         help
             Exception messages still have a 16-bit length in mruby/c
-            3.4.1. Limit them to 65535 bytes to avoid truncation and
+            4.0.0. Limit them to 65535 bytes to avoid truncation and
             possible memory leaks.
 endchoice
 
@@ -83,6 +83,14 @@ config MRUBYC_NAN_BOXING
 config MRUBYC_SUPPORT_OP_EXT
     bool "Extended bytecode operands"
     default y
+
+config MRUBYC_INSTANCE_DESTRUCTOR
+    bool "C instance destructor callbacks"
+    default y
+    help
+        Allow C extensions to register instance destructor callbacks.
+        Disabling this changes the class layout and removes the
+        mrbc_define_destructor API.
 
 config MRUBYC_ALLOC_LIBC
     bool "Use libc allocation instead of the VM memory pool"
@@ -235,7 +243,7 @@ config MRUBYC_DISABLE_LEGACY_VALUE_MACROS
     bool "Hide deprecated C value macros"
     default n
 
-menu "Read-only settings in mruby/c 3.4.1"
+menu "Read-only settings in mruby/c 4.0.0"
 
 config MRUBYC_FLOAT_NONE
     bool
@@ -287,6 +295,8 @@ comment "Big-endian byte order (MRBC_BIG_ENDIAN): disabled"
 comment "Little-endian byte order (MRBC_LITTLE_ENDIAN): enabled"
 comment "32-bit alignment requirement (MRBC_REQUIRE_32BIT_ALIGNMENT): disabled"
 comment "64-bit alignment requirement (MRBC_REQUIRE_64BIT_ALIGNMENT): enabled"
+comment "Binary tree symbol search (MRBC_SYMBOL_SEARCH_BTREE): used unless linear search is selected"
+comment "Built-in symbol maximum (MRBC_BUILTIN_SYMBOL_MAX): set by the generated symbol table"
 
 endmenu
 

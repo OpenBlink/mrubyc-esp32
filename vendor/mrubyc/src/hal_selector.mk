@@ -1,8 +1,9 @@
 #
 # mruby/c  src/hal_selector.mk
 #
-# Copyright (C) 2015- Kyushu Institute of Technology.
-# Copyright (C) 2015- Shimane IT Open-Innovation Center.
+# Copyright (C) 2015-      Kyushu Institute of Technology.
+# Copyright (C) 2015-2026  Shimane IT Open-Innovation Center.
+# Copyright (C) 2026-      Shimane Institute for Industrial Technology.
 #
 #  This file is distributed under BSD 3-Clause License.
 #
@@ -25,6 +26,12 @@ ifdef MRBC_USE_HAL_PIC24
 endif
 ifdef MRBC_USE_HAL_RP2040
   MRBC_USE_HAL = ../hal/rp2040
+endif
+ifdef MRBC_USE_HAL_ZEPHYR
+  MRBC_USE_HAL = ../hal/zephyr
+endif
+ifdef MRBC_USE_HAL_EMSCRIPTEN
+  MRBC_USE_HAL = ../hal/emscripten
 endif
 
 ifdef MRBC_USE_HAL

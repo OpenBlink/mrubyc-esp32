@@ -9,8 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASE = "release3.4.1"
-SHA256 = "6e039f3e4ad046c588fbb635cfbe6627ebff8f26cd39ffb32574ca6ef5b6ac46"
+RELEASE = "release4.0.0"
+SHA256 = "1af3b87e8f143df6cb08858e2c640f996e927485611d972bb5590b69d646bc85"
 ASSET = f"mrubyc-{RELEASE}.tar.gz"
 URL = f"https://github.com/mrubyc/mrubyc/releases/download/{RELEASE}/{ASSET}"
 SRC_METADATA = {"Makefile", "UnicodeData.txt", "VERSION", "hal_selector.mk"}

@@ -76,6 +76,9 @@ _Static_assert(MRBC_TIMESLICE_TICK_COUNT == CONFIG_MRUBYC_TIMESLICE_TICK_COUNT, 
 #if defined(CONFIG_MRUBYC_SUPPORT_OP_EXT) != defined(MRBC_SUPPORT_OP_EXT)
 #error "Extended opcode mode mismatch"
 #endif
+#if defined(CONFIG_MRUBYC_INSTANCE_DESTRUCTOR) != MRBC_INSTANCE_DESTRUCTOR
+#error "Instance destructor mode mismatch"
+#endif
 #if defined(CONFIG_MRUBYC_ALLOC_LIBC) != defined(MRBC_ALLOC_LIBC)
 #error "Allocator mode mismatch"
 #endif
@@ -94,12 +97,63 @@ static _Alignas(8) uint8_t pool[32 * 1024];
 
 #if defined(CONFIG_MRUBYC_TEST_PARITY)
 #include "parity_bytecode.h"
+#include "rite0300_hello.h"
 #endif
 #if defined(CONFIG_MRUBYC_TEST_PARITY) || defined(CONFIG_MRUBYC_TEST_EXCEPTION)
 #include "unhandled_bytecode.h"
 #endif
 
+#if defined(CONFIG_MRUBYC_TEST_PARITY) || !MRBC_INSTANCE_DESTRUCTOR
+#if MRBC_INSTANCE_DESTRUCTOR
+static unsigned int destructor_calls;
+
+static void count_destructor(mrbc_value *instance)
+{
+  if (mrbc_type(*instance) != MRBC_TT_OBJECT) abort();
+  ++destructor_calls;
+}
+#endif
+
+static void check_instance_release(void)
+{
+  mrbc_class *cls = mrbc_define_class(NULL, "ReleaseProbe", NULL);
+  if (!cls) abort();
+#if MRBC_INSTANCE_DESTRUCTOR
+  mrbc_define_destructor(cls, count_destructor);
+#endif
+
+#ifndef MRBC_ALLOC_LIBC
+  struct MRBC_ALLOC_STATISTICS before, after;
+  mrbc_alloc_statistics(&before);
+#endif
+  mrbc_value instance = mrbc_instance_new(NULL, cls, 0);
+  if (mrbc_type(instance) != MRBC_TT_OBJECT) abort();
+  mrbc_decref(&instance);
+#ifndef MRBC_ALLOC_LIBC
+  mrbc_alloc_statistics(&after);
+  if (after.used != before.used) abort();
+#endif
+
+#if MRBC_INSTANCE_DESTRUCTOR
+  if (destructor_calls != 1) abort();
+  puts("Instance destructor called once");
+#else
+  puts("Instance released with destructors disabled");
+#endif
+}
+#endif
+
 #ifdef CONFIG_MRUBYC_TEST_PARITY
+static void check_legacy_bytecode_rejection(void)
+{
+  mrbc_vm *vm = mrbc_vm_open(NULL);
+  if (!vm) abort();
+  if (mrbc_load_mrb(vm, rite0300_hello) == 0 || mrbc_type(vm->exception) != MRBC_TT_EXCEPTION) abort();
+  mrbc_print_vm_exception(vm);
+  mrbc_decref(&vm->exception);
+  mrbc_vm_close(vm);
+}
+
 static void check_runtime_options(void)
 {
 #if CONFIG_MRUBYC_STRING_SIZE_BITS == 32
@@ -160,6 +214,9 @@ static void check_runtime_options(void)
 void app_main(void)
 {
   mrbc_init(pool, sizeof(pool));
+#if defined(CONFIG_MRUBYC_TEST_PARITY) || !MRBC_INSTANCE_DESTRUCTOR
+  check_instance_release();
+#endif
 #ifdef CONFIG_MRUBYC_NAN_BOXING
   mrbc_value integer = mrbc_integer_value(42);
   mrbc_value floating_point = mrbc_float_value(NULL, 1.5);
@@ -168,6 +225,7 @@ void app_main(void)
   puts("NaN boxing values verified");
 #endif
 #if defined(CONFIG_MRUBYC_TEST_PARITY)
+  check_legacy_bytecode_rejection();
   check_runtime_options();
 #elif defined(CONFIG_MRUBYC_TEST_OOM)
   puts("Triggering pool exhaustion");

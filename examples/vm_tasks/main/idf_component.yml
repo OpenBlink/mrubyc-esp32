@@ -1,2 +1,2 @@
 dependencies:
-  openblink/mrubyc-esp32: "^3.4.1"
+  openblink/mrubyc-esp32: "^4.0.0"

@@ -1,4 +1,4 @@
-version: "3.4.1"
+version: "4.0.0"
 description: "mruby/c: compact implementation of Ruby for microcontrollers"
 url: "https://github.com/OpenBlink/mrubyc-esp32"
 repository: "https://github.com/OpenBlink/mrubyc-esp32.git"
