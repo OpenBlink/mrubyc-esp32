@@ -70,6 +70,12 @@ The 4.0.0 runtime adds Array and Hash pattern matching and Array slicing with a 
 
 The mruby 4.0.0 compiler emits the new opcodes used by these scripts. Its VM, C API and gems are not part of this firmware. The mruby/c release also improves implicit `super` with rest arguments and single-precision math; those improvements are available without changing the defaults. The new upstream Zephyr and Emscripten ports are not included in this ESP32 component.
 
+### Known limitations in release4.0.0
+
+- Using `+=` or `-=` with an integer literal on a local whose class overrides `+` or `-` can clobber the next local. Store the operand in a variable and use an explicit assignment, such as `value = value + step`.
+- Returning `nil`, `true`, `false`, or `self` can clobber the first argument before `ensure` runs. If cleanup needs that argument, copy it to a separate local before returning.
+- With the default 32-bit integers, mrbc 4.0.0 encodes `-2147483648` as a BIGINT literal, so the runtime rejects the bytecode at load time. Compute the value instead: assign `-2147483647` to a variable, then subtract `1`. Alternatively, enable `INT64` if the application can use 64-bit integers.
+
 ### Application design
 
 - **Budget pool memory and VM slots separately.** Tasks share the pool but each needs a VM slot and its own registers. Limit long-lived objects and dynamically interned symbols, and use the pool profiling option to measure a representative workload. The profiler samples the VM pool, not the ESP-IDF heap or task stacks.
