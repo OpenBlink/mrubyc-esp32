@@ -3,9 +3,9 @@ name: Workflow Lint
 on:
   push:
     branches: [main]
-    paths: [".github/**", "tools/*.sh"]
+    paths: [".github/**", "tools/*.sh", "tools/upload_package.py"]
   pull_request:
-    paths: [".github/**", "tools/*.sh"]
+    paths: [".github/**", "tools/*.sh", "tools/upload_package.py"]
   workflow_dispatch:
 
 permissions:
@@ -42,6 +42,11 @@ jobs:
       - run: shellcheck tools/*.sh .github/scripts/*release*.sh
       - name: Test release policy
         run: bash .github/scripts/test_release_policy.sh
+      - name: Test release routing
+        run: |
+          python3 -m venv "$RUNNER_TEMP/release-tests"
+          "$RUNNER_TEMP/release-tests/bin/python" -m pip install -r .github/requirements.txt
+          "$RUNNER_TEMP/release-tests/bin/python" .github/scripts/test_release_routing.py
   zizmor:
     runs-on: ubuntu-slim
     steps:

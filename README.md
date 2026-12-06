@@ -182,9 +182,18 @@ CI builds local sources with default and alternate VM options. The component dem
 
 Merge the release changes into `main` and wait for CI to pass, then run `git fetch origin`. Push an unsigned tag for `origin/main` if it still points to the resulting release commit. If `main` has advanced, tag the release commit by SHA. Do not tag the PR branch tip after a squash merge.
 
-Prefix the manifest version with `v` and replace a revision separator (`~`) with a dot in the Git tag: `3.4.1` uses `v3.4.1`, and `3.4.1~1` uses `v3.4.1.1`. Keep the Registry version unchanged in the manifest. The GitHub `production` environment must have required reviewers, administrator bypass disabled, and only the `v*` deployment tag policy. Before the first release, configure Registry Trusted Uploaders for `OpenBlink/mrubyc-esp32` and `upload.yml` on the staging and production registries, and allow release tags through the separate GitHub `staging` environment.
+Prefix the manifest version with `v` and replace a revision separator (`~`) with a dot in the Git tag: `3.4.1` uses `v3.4.1`, and `3.4.1~1` uses `v3.4.1.1`. Keep the Registry version unchanged in the manifest. The GitHub `production` environment must have required reviewers, administrator bypass disabled, and only the `v*` deployment tag policy. The separate GitHub `staging` environment must allow release tags.
 
-The tag-triggered workflow packages the tagged commit once, publishes that archive to staging, and builds `hello` against the exact staged version. Production approval is requested only after that build succeeds. Production rechecks the approval policy and verifies the same archive's SHA-256 before attesting and publishing it. A separate job automatically publishes the GitHub Release after the production Registry upload succeeds. The workflow stops rather than changing an existing Release for that tag. Registry versions are immutable: use **Re-run failed jobs** to retry a consumer build or GitHub release without repeating a successful Registry upload. Use a new manifest revision and tag if the package itself needs to change.
+Before tagging, create the component records if needed and configure Trusted Uploaders for repository `OpenBlink/mrubyc-esp32` and workflow `upload.yml`. Leave Branch blank for tag-triggered uploads.
+
+| Registry | Component | GitHub environment |
+| --- | --- | --- |
+| [Staging](https://components-staging.espressif.com) | `uist1idrju3i/mrubyc-esp32` | `staging` |
+| [Production](https://components.espressif.com) | `openblink/mrubyc-esp32` | `production` |
+
+The tag-triggered workflow packages the tagged commit once, publishes that archive to staging, and builds a copy of `hello` against the exact staged version. It rewrites only the copied example's dependency; the packaged examples still reference production. Production approval is requested only after that build succeeds. Production rechecks the approval policy and verifies the same archive's SHA-256 before attesting and publishing it. A separate job automatically publishes the GitHub Release after the production Registry upload succeeds. The workflow stops rather than changing an existing Release for that tag.
+
+Registry versions are immutable: use **Re-run failed jobs** to retry a consumer build or GitHub release without repeating a successful Registry upload. If an upload timed out, check the job status and whether the version exists in the target Registry before retrying. Do not skip an existing version or move the tag. Use a new manifest revision and tag if the package itself needs to change.
 
 If the GitHub Release for the tag is still a draft, delete the draft even if
 it already contains some assets. Keep the Git tag and use **Re-run failed jobs**
