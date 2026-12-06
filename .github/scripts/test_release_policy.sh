@@ -24,6 +24,12 @@ gh() {
     *deployment-branch-policies*) response=$POLICIES ;;
     *'/releases?'*) response=$RELEASES ;;
     *'/environments/production') printf '%s\n' "$ENVIRONMENT"; return ;;
+    'api --method POST repos/test/test/releases/generate-notes -f tag_name=v3.4.1.1 -f configuration_file_path=.github/release.yml --jq .body')
+      [[ $# == 10 ]] || return 2
+      [[ "${NOTES_ERROR:-false}" != true ]] || { printf 'Notes API unavailable\n' >&2; return 1; }
+      printf '%s\n' '## Other changes' '' '* Example pull request'
+      return
+      ;;
     *) return 1 ;;
   esac
   for arg in "$@"; do
@@ -88,14 +94,6 @@ fi
 RELEASES='[{"unexpected":[]}]' reject 'no existing Release' bash "$validator" --publish-check
 printf 'Release policy tests passed.\n'
 
-gh() {
-  [[ $# == 10 &&
-    "$*" == 'api --method POST repos/test/test/releases/generate-notes -f tag_name=v3.4.1.1 -f configuration_file_path=.github/release.yml --jq .body' ]] ||
-    return 2
-  [[ "${NOTES_ERROR:-false}" != true ]] || { printf 'Notes API unavailable\n' >&2; return 1; }
-  printf '%s\n' '## Other changes' '' '* Example pull request'
-}
-export -f gh
 export GH_REPO=test/test
 archive=mrubyc-esp32_3.4.1~1.tgz
 sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
