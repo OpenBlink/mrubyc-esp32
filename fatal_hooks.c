@@ -10,8 +10,8 @@ void mrubyc_esp32_abort_with_pool_stats(void)
   mrbc_printf("mruby/c pool: total=%u used=%u free=%u bytes\n",
               (int)stats.total, (int)stats.used, (int)stats.free);
   static const char msg[] = "Fatal error: Out of memory.\n";
-  hal_write(2, msg, sizeof(msg) - 1);
-  hal_abort(NULL);
+  mrbc_hal_write(2, msg, sizeof(msg) - 1);
+  mrbc_hal_abort(NULL);
 }
 #endif
 
@@ -19,6 +19,6 @@ void mrubyc_esp32_abort_with_pool_stats(void)
 void mrubyc_esp32_abort_with_exception(const struct VM *vm)
 {
   mrbc_print_vm_exception(vm);
-  hal_abort(NULL);
+  mrbc_hal_abort(NULL);
 }
 #endif

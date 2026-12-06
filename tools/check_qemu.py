@@ -11,12 +11,17 @@ EXPECTED = {
         b"Both mruby/c tasks finished",
     ],
     "parity": [
+        b"Instance destructor called once", b"Bytecode version mismatch",
         b"32-bit string length verified", b"Running scheduled parity task",
         b"Finally number of registers used was", b"Runtime options verified",
         b"Permanent task bypassed the teardown hook", b"Returned from app_main()",
     ],
     "nan_boxing": [
         b"NaN boxing values verified", b"Hello from mruby/c", b"Timer wakeup complete",
+        b"Returned from app_main()",
+    ],
+    "destructor_off": [
+        b"Instance released with destructors disabled", b"Hello from mruby/c", b"Timer wakeup complete",
         b"Returned from app_main()",
     ],
     "oom_default": [

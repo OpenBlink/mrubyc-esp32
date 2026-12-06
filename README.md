@@ -5,9 +5,9 @@
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/OpenBlink/mrubyc-esp32)
 
-Run compiled Ruby scripts from an ESP-IDF application. This component packages the [mruby/c](https://github.com/mrubyc/mrubyc) virtual machine and its upstream ESP32 HAL. The HAL uses GPTimer to schedule Ruby tasks and sends VM console output to standard output.
+Run compiled Ruby scripts from an ESP-IDF application. This component packages the [mruby/c](https://github.com/mrubyc/mrubyc) virtual machine and its upstream ESP32 HAL. The HAL uses GPTimer to schedule Ruby tasks and routes VM output to the standard streams.
 
-Component **3.4.1** packages mruby/c **release3.4.1** without source changes. Compile scripts with **mruby 3.4.0's `mrbc`** (RITE0300). mruby 4.0.0 generates a different bytecode format that this version rejects. A Registry suffix such as `3.4.1~1` denotes a packaging revision, not a different VM.
+Component **4.0.0** packages mruby/c **release4.0.0** without source changes. Compile scripts with **mruby 4.0.0's `mrbc`** (RITE0400). This runtime rejects RITE0300 bytecode. A Registry suffix such as `4.0.0~1` denotes a packaging revision, not a different VM.
 
 ## Requirements
 
@@ -20,19 +20,19 @@ Component **3.4.1** packages mruby/c **release3.4.1** without source changes. Co
 From your ESP-IDF project's root:
 
 ```sh
-idf.py add-dependency "openblink/mrubyc-esp32^3.4.1"
+idf.py add-dependency "openblink/mrubyc-esp32^4.0.0"
 ```
 
 Or add the dependency to `main/idf_component.yml`:
 
 ```yaml
 dependencies:
-  openblink/mrubyc-esp32: "^3.4.1"
+  openblink/mrubyc-esp32: "^4.0.0"
 ```
 
 ## Run a script
 
-Build the compiler on your host from the [mruby 3.4.0 release](https://github.com/mruby/mruby/releases/tag/3.4.0) with `rake` (Ruby/Rake and a C toolchain are required). Put its `bin/mrbc` on your path and check `mrbc --version`.
+Build the compiler on your host from the [mruby 4.0.0 release](https://github.com/mruby/mruby/releases/tag/4.0.0) with `rake` (Ruby/Rake and a C toolchain are required). Put its `bin/mrbc` on your path and check `mrbc --version`.
 
 Save `puts "Hello from mruby/c"` as `hello.rb` in your project root, then generate a header:
 
@@ -60,7 +60,21 @@ void app_main(void)
 
 Alternatively, compile a binary with `mrbc --remove-lv -o main/hello.mrb hello.rb`. Add `EMBED_FILES "hello.mrb"` to your main component's `idf_component_register` call, declare `extern const uint8_t hello_mrb[] asm("_binary_hello_mrb_start");`, and pass `hello_mrb` to `mrbc_create_task`.
 
-Only load bytecode you trust. Keep both the backing bytecode and the pool alive for the scheduler's lifetime, and invoke the VM from a single application task, not concurrently from other FreeRTOS tasks.
+Load **only trusted bytecode compiled at build time**; do not load bytecode supplied at runtime. [CVE-2026-86547](https://www.cve.org/CVERecord?id=CVE-2026-86547) was [fixed upstream after release4.0.0](https://github.com/mrubyc/mrubyc/commit/625769fe263dacfa1d12c02cf1cc092efcb3d738). Keep both the backing bytecode and the pool alive for the scheduler's lifetime, and invoke the VM from a single application task, not concurrently from other FreeRTOS tasks.
+
+### Upgrade from 3.4.1
+
+Regenerate all embedded bytecode from Ruby source using mruby 4.0.0's `mrbc`, including checked-in headers, and rebuild the application from a clean build directory. To roll back to 3.4.1, regenerate with mruby 3.4.0's `mrbc` before rebuilding. If a native extension calls `mrbc_find_method`, update it for the new `mrbc_class *` return type: it returns the class owning the method and writes the method to the output argument. Use the `mrbc_hal_*` names when calling the HAL directly.
+
+The 4.0.0 runtime adds Array and Hash pattern matching and Array slicing with a Range. `Hash#fetch` returns a stored value or an explicit default; a missing key without a default raises `RuntimeError`. Test scripts on this VM and compiler, not just on another Ruby implementation. For example, matching `nil` against a deconstruction pattern can raise rather than fall through to `else`.
+
+The mruby 4.0.0 compiler emits the new opcodes used by these scripts. Its VM, C API and gems are not part of this firmware. The mruby/c release also improves implicit `super` with rest arguments and single-precision math; those improvements are available without changing the defaults. The new upstream Zephyr and Emscripten ports are not included in this ESP32 component.
+
+### Known limitations in release4.0.0
+
+- Using `+=` or `-=` with an integer literal on a local whose class overrides `+` or `-` can clobber the next local. Store the operand in a variable and use an explicit assignment, such as `value = value + step`.
+- Returning `nil`, `true`, `false`, or `self` can clobber the first argument before `ensure` runs. If cleanup needs that argument, copy it to a separate local before returning.
+- With the default 32-bit integers, mrbc 4.0.0 encodes `-2147483648` as a BIGINT literal, so the runtime rejects the bytecode at load time. Compute the value instead: assign `-2147483647` to a variable, then subtract `1`. Alternatively, enable `INT64` if the application can use 64-bit integers.
 
 ### Application design
 
@@ -86,6 +100,7 @@ Run `idf.py menuconfig` and open **Component config → mruby/c**. Defaults matc
 | `INT64` | Off |
 | `NAN_BOXING` | Off; only available with 32-bit integers |
 | `SUPPORT_OP_EXT` | On (`MRBC_SUPPORT_OP_EXT=1`) |
+| `INSTANCE_DESTRUCTOR` | On; enables `mrbc_define_destructor` for native extensions |
 | `ALLOC_LIBC` | Off; use the mruby/c pool allocator |
 | `ALLOC_FLI_BIT_WIDTH` | 9; pool allocator only |
 | `ALLOC_SLI_BIT_WIDTH` | 3; pool allocator only |
@@ -109,15 +124,17 @@ Run `idf.py menuconfig` and open **Component config → mruby/c**. Defaults matc
 | `DEBUG_REGS` | Off; enabling it logs register usage at VM teardown, not peak usage |
 | `DISABLE_LEGACY_VALUE_MACROS` | Off unless NaN boxing is enabled; hides legacy C value macros such as `GET_INT_ARG` |
 
-The floating-point choice offers single and double precision. Upstream mruby/c `release3.4.1` does not compile with `MRBC_USE_FLOAT=0` because some code still accesses floating-point fields. This release leaves the upstream source unmodified and does not offer that mode. We will re-check it for v4.0.0.
+The floating-point choice offers single and double precision. Upstream mruby/c `release4.0.0` does not compile with `MRBC_USE_FLOAT=0` because some code still accesses floating-point fields.
 
-The **Read-only settings in mruby/c 3.4.1** menu lists the fixed values individually. String support, the 24-bit pool format, little-endian byte order, and the 64-bit alignment requirement stay enabled. Disabling String, using 16-bit integers, or tracking allocator VM IDs fails to build with unmodified upstream sources. The 16-bit pool format, big-endian byte order, and 32-bit alignment requirement are not selectable in this ESP32 port.
+The **Read-only settings in mruby/c 4.0.0** menu lists the fixed and derived values. String support, the 24-bit pool format, little-endian byte order, and the 64-bit alignment requirement stay enabled. Disabling String, using 16-bit integers, or tracking allocator VM IDs fails to build with unmodified upstream sources. The 16-bit pool format, big-endian byte order, and 32-bit alignment requirement are not selectable in this ESP32 port. Binary tree symbol search is the alternative to linear search. The built-in symbol limit comes from the generated symbol table, not the dynamic symbol setting.
 
-Even with 32-bit String lengths, limit exception messages to 65,535 **bytes**. In mruby/c 3.4.1, longer messages passed to `Exception.new` or the C exception constructors can have their stored length truncated. If that length wraps to zero, the exception does not free the message buffer.
+Even with 32-bit String lengths, limit exception messages to 65,535 **bytes**. Longer messages passed to `Exception.new` or the C exception constructors can have their stored length truncated. If that length wraps to zero, the exception does not free the message buffer.
 
 Allocator tuning affects the pool's overhead and allocation granularity, not the size of the buffer passed to `mrbc_init`. Set the minimum block size to a multiple of four bytes and at least `2^ALLOC_IGNORE_LSBS`.
 
-Changing the String length width or enabling NaN boxing changes the public C representation, so rebuild the component and all its consumers together. Before enabling NaN boxing, update native bindings that use legacy value macros: `GET_TT_ARG` and the legacy numeric helpers read bits of a Float payload as a type tag. NaN boxing automatically hides these macros. Use `mrbc_type` to check the value type, then use `mrbc_integer` or `mrbc_float` to read it.
+Changing the String length width, enabling NaN boxing, or disabling instance destructors changes the public C layout, so rebuild the component and all its consumers together. Disabling instance destructors removes `mrbc_define_destructor`. When enabled, a callback runs when its instance is released; do not rely on resetting the entire pool to run callbacks. Before enabling NaN boxing, update native bindings that use legacy value macros: `GET_TT_ARG` and the legacy numeric helpers read bits of a Float payload as a type tag. NaN boxing automatically hides these macros. Use `mrbc_type` to check the value type, then use `mrbc_integer` or `mrbc_float` to read it. Also verify missing-keyword handling in bindings that use `MRBC_KW_ARG` with NaN boxing.
+
+With libc allocation, avoid `String#clear`: upstream assumes the address is unchanged when shrinking a buffer, which libc does not guarantee. With software ticks, do not rely on `Task.pass` or on preemption resuming after a rescued exception without verifying the behavior for your configuration.
 
 The nominal Ruby time slice is the tick period multiplied by the timeslice count. The FreeRTOS tick period must not exceed the selected mruby/c tick period; the 1, 2, and 4 ms options require a faster FreeRTOS tick. With hardware timing disabled, the scheduler uses software ticks, not a hardware timebase.
 
@@ -130,7 +147,7 @@ The exported compile definitions keep consumer and VM structures consistent. Don
 ## Examples
 
 ```sh
-idf.py create-project-from-example "openblink/mrubyc-esp32^3.4.1:hello"
+idf.py create-project-from-example "openblink/mrubyc-esp32^4.0.0:hello"
 cd hello
 idf.py set-target esp32
 idf.py build
@@ -141,7 +158,7 @@ idf.py flash monitor
 - [vm_tasks](examples/vm_tasks) shows interleaved output from two separate mruby/c tasks.
 - [m5stack](examples/m5stack) calls M5Unified 0.3.0 from Ruby using a small C/C++ binding. It targets an ESP32-S3 M5Stack device with a display, such as Cardputer. It is **build-tested only**; no hardware behavior has been verified. `display_write` takes one String of up to 128 bytes and returns the number of bytes written; an empty String returns zero.
 
-All examples ship generated bytecode headers, so firmware builds don't need Ruby. From a checkout, regenerate them with `bash tools/generate_bytecode.sh /path/to/mruby-3.4.0/bin/mrbc`. To build against the checkout instead of the Registry, use `bash tools/build_app.sh hello esp32` in an activated ESP-IDF environment.
+All examples ship generated bytecode headers, so firmware builds don't need Ruby. From a checkout, regenerate them with `bash tools/generate_bytecode.sh /path/to/mruby-4.0.0/bin/mrbc`. To build against the checkout instead of the Registry, use `bash tools/build_app.sh hello esp32` in an activated ESP-IDF environment.
 
 ## ESP32 memory footprint
 
@@ -149,12 +166,12 @@ The baseline is a [C app](test_app/footprint) that prints the same three lines a
 
 | Linked application size (bytes) | C baseline | mruby/c `hello` | Increase |
 | --- | ---: | ---: | ---: |
-| Application image | 112,720 | 185,457 | 72,737 |
-| Flash-mapped code and data | 65,432 | 135,976 | 70,544 |
-| Static DRAM | 12,457 | 48,194 | 35,737 |
+| Application image | 112,720 | 187,289 | 74,569 |
+| Flash-mapped code and data | 65,432 | 137,792 | 72,360 |
+| Static DRAM | 12,457 | 48,210 | 35,753 |
 | VM pool, included in static DRAM | 0 | 32,768 | 32,768 |
 
-The remaining 2,969 bytes of static DRAM growth include runtime and HAL state and linker layout differences.
+The remaining 2,985 bytes of static DRAM growth include runtime and HAL state and linker layout differences.
 
 To reproduce from a checkout, use the activated environment from `espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91`:
 
@@ -167,7 +184,7 @@ for variant in c ruby; do
   if [ "$variant" = c ]; then project="$PWD/test_app/footprint"; fi
   idf.py -C "$project" -B "$out/build-$variant" \
     -D "SDKCONFIG=$out/build-$variant/sdkconfig" -D "SDKCONFIG_DEFAULTS=$defaults" \
-    -D IDF_TARGET=esp32 -D PROJECT_VER=3.4.1 build size size-components
+    -D IDF_TARGET=esp32 -D PROJECT_VER=4.0.0 build size size-components
 done
 xtensa-esp-elf-nm -S "$out/build-ruby/mrubyc_hello.elf" | awk '$NF == "pool"'
 ```
@@ -178,11 +195,11 @@ The linked application image does not include the bootloader or partition table.
 
 Use English for issues, pull requests, and code comments. For integration reports, include the component version, ESP-IDF version, chip, and relevant configuration. See [mruby/c upstream](https://github.com/mrubyc/mrubyc) for VM documentation.
 
-CI builds local sources with default and alternate VM options. The component demotes two diagnostics from errors to warnings only for the vendored target: the intentional byte-array debug marker initializer (when supported by the compiler) and an intentional bytecode-loader fallthrough. Neither requires changing the VM defaults.
+CI builds local sources with default and alternate VM options. The component demotes the diagnostic for intentional byte-array initializers that omit a string terminator, and only when the compiler supports that warning.
 
 Merge the release changes into `main` and wait for CI to pass, then run `git fetch origin`. Push an unsigned tag for `origin/main` if it still points to the resulting release commit. If `main` has advanced, tag the release commit by SHA. Do not tag the PR branch tip after a squash merge.
 
-Prefix the manifest version with `v` and replace a revision separator (`~`) with a dot in the Git tag: `3.4.1` uses `v3.4.1`, and `3.4.1~1` uses `v3.4.1.1`. Keep the Registry version unchanged in the manifest. The GitHub `production` environment must have required reviewers, administrator bypass disabled, and only the `v*` deployment tag policy. The separate GitHub `staging` environment must allow release tags.
+Prefix the manifest version with `v` and replace a revision separator (`~`) with a dot in the Git tag: `4.0.0` uses `v4.0.0`, and `4.0.0~1` uses `v4.0.0.1`. Keep the Registry version unchanged in the manifest. The GitHub `production` environment must have required reviewers, administrator bypass disabled, and only the `v*` deployment tag policy. The separate GitHub `staging` environment must allow release tags.
 
 Before tagging, create the component records if needed and configure Trusted Uploaders for repository `OpenBlink/mrubyc-esp32` and workflow `upload.yml`. Leave Branch blank for tag-triggered uploads.
 
@@ -211,7 +228,7 @@ Update upstream manually in a pull request:
 3. If the compiler or RITE format changes, the import command stops before making changes. From the verified archive, replace `vendor/mrubyc` with `src/`, `hal/esp32/`, `LICENSE`, and `LICENSE.unicode`, update the component version, and regenerate the example and test headers with `bash tools/generate_bytecode.sh /path/to/matching/mrbc`.
 4. Run `python3 tools/import_upstream.py check` and open a PR with the pin, vendor changes, component version, and regenerated bytecode if needed. Both commands accept `--archive PATH` to verify a local copy of the official asset without downloading it again.
 
-CI runs the same vendor check on PRs and pushes to `main`. It compares the vendored file set and contents with the pinned archive, checks the ESP-IDF source list against the upstream Makefile, and checks that the component version matches the upstream release (allowing Registry revisions such as `3.4.1~1`). It also builds the pinned compiler from `tools/build_mrbc.sh` and regenerates the example and test headers in a temporary directory for comparison. If the upstream release requires a different compiler, update the compiler commit and SHA-256 in that script when regenerating the headers.
+CI runs the same vendor check on PRs and pushes to `main`. It compares the vendored file set and contents with the pinned archive, checks the ESP-IDF source list against the upstream Makefile, and checks that the component version matches the upstream release (allowing Registry revisions such as `4.0.0~1`). It also builds the pinned compiler from `tools/build_mrbc.sh` and regenerates the example and test headers in a temporary directory for comparison. If the upstream release requires a different compiler, update the compiler commit and SHA-256 in that script when regenerating the headers.
 
 ## License
 
