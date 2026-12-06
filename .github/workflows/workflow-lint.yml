@@ -45,8 +45,9 @@ jobs:
       - name: Test release routing
         run: |
           python3 -m venv "$RUNNER_TEMP/release-tests"
-          "$RUNNER_TEMP/release-tests/bin/python" -m pip install -r .github/requirements.txt
-          "$RUNNER_TEMP/release-tests/bin/python" .github/scripts/test_release_routing.py
+          export PATH="$RUNNER_TEMP/release-tests/bin:$PATH"
+          python -m pip install -r .github/requirements.txt
+          python .github/scripts/test_release_routing.py
   zizmor:
     runs-on: ubuntu-slim
     steps:
