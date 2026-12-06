@@ -194,8 +194,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          archive=(dist/*.tgz)
-          printf '%s  %s\n' "$ARCHIVE_SHA256" "${archive[0]}" | sha256sum --check
-          bash .github/scripts/render_release_notes.sh "$VERSION" "$GITHUB_REF_NAME" "${archive[0]##*/}" \
-            "$ARCHIVE_SHA256" > "$RUNNER_TEMP/release-notes.md"
-          gh release create "$GITHUB_REF_NAME" "${archive[@]}" --verify-tag --notes-file "$RUNNER_TEMP/release-notes.md"
+          bash .github/scripts/publish_release.sh "$VERSION" "$GITHUB_REF_NAME" "$ARCHIVE_SHA256"

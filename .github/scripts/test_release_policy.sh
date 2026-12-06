@@ -3,7 +3,7 @@ set -euo pipefail
 
 validator=$(realpath "$(dirname "$0")/validate_release.sh")
 upload_workflow=$(realpath "$(dirname "$0")/../workflows/upload.yml")
-renderer=$(realpath "$(dirname "$0")/render_release_notes.sh")
+publisher=$(realpath "$(dirname "$0")/publish_release.sh")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
@@ -14,7 +14,7 @@ git update-ref refs/remotes/origin/main HEAD
 GITHUB_SHA=$(git rev-parse HEAD)
 export GITHUB_SHA
 export GITHUB_EVENT_NAME=push GITHUB_REF_NAME=v1.2.3 GITHUB_REF=refs/tags/v1.2.3 GITHUB_REPOSITORY=test/test
-export GITHUB_EVENT_PATH="$tmp/event.json"
+export GITHUB_EVENT_PATH="$tmp/event.json" RUNNER_TEMP="$tmp"
 printf '{"deleted":false}\n' > "$GITHUB_EVENT_PATH"
 git -c tag.gpgSign=false tag v1.2.3
 
@@ -28,6 +28,11 @@ gh() {
       [[ $# == 10 ]] || return 2
       [[ "${NOTES_ERROR:-false}" != true ]] || { printf 'Notes API unavailable\n' >&2; return 1; }
       printf '%s\n' '## Other changes' '' '* Example pull request'
+      return
+      ;;
+    "release create v3.4.1.1 dist/mrubyc-esp32_3.4.1.1.tgz --verify-tag --notes-file $RUNNER_TEMP/release-notes.md")
+      [[ $# == 7 && -f $4 && -f $7 ]] || return 2
+      printf '%s\n' 'Release command verified'
       return
       ;;
     *) return 1 ;;
@@ -95,15 +100,22 @@ RELEASES='[{"unexpected":[]}]' reject 'no existing Release' bash "$validator" --
 printf 'Release policy tests passed.\n'
 
 export GH_REPO=test/test
-archive=mrubyc-esp32_3.4.1~1.tgz
-sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-bash "$renderer" 3.4.1~1 v3.4.1.1 "$archive" "$sha256" > notes.md
-grep -Fxq 'idf.py add-dependency "openblink/mrubyc-esp32==3.4.1~1"' notes.md
-grep -Fq 'https://components.espressif.com/components/openblink/mrubyc-esp32/versions/3.4.1~1' notes.md
-grep -Fq 'https://github.com/test/test/blob/v3.4.1.1/README.md#requirements' notes.md
-grep -Fq "https://github.com/test/test/releases/download/v3.4.1.1/$archive" notes.md
-grep -Fq "'$sha256' '$archive' | sha256sum --check" notes.md
-grep -Fxq "  --source-ref 'refs/tags/v3.4.1.1'" notes.md
-sed -n '/^<summary>Full changelog<\/summary>$/,/^<\/details>$/p' notes.md | grep -Fx '* Example pull request' >/dev/null
-NOTES_ERROR=true reject 'Notes API unavailable' bash "$renderer" 3.4.1~1 v3.4.1.1 "$archive" "$sha256"
+archive=mrubyc-esp32_3.4.1.1.tgz
+mkdir dist
+printf 'archive fixture' > dist/mrubyc-esp32_3.4.1~1.tgz
+sha256=$(sha256sum dist/mrubyc-esp32_3.4.1~1.tgz)
+sha256=${sha256%% *}
+NOTES_ERROR=true reject 'Notes API unavailable' bash "$publisher" 3.4.1~1 v3.4.1.1 "$sha256"
+output=$(bash "$publisher" 3.4.1~1 v3.4.1.1 "$sha256")
+grep -Fxq 'Release command verified' <<< "$output"
+printf '%s  %s\n' "$sha256" "dist/$archive" | sha256sum --check
+notes="$RUNNER_TEMP/release-notes.md"
+grep -Fxq 'idf.py add-dependency "openblink/mrubyc-esp32==3.4.1~1"' "$notes"
+grep -Fq 'https://components.espressif.com/components/openblink/mrubyc-esp32/versions/3.4.1~1' "$notes"
+grep -Fq 'https://github.com/test/test/blob/v3.4.1.1/README.md#requirements' "$notes"
+grep -Fq "https://github.com/test/test/releases/download/v3.4.1.1/$archive" "$notes"
+grep -Fq "'$sha256' '$archive' | sha256sum --check" "$notes"
+grep -Fq "gh attestation verify '$archive'" "$notes"
+grep -Fxq "  --source-ref 'refs/tags/v3.4.1.1'" "$notes"
+sed -n '/^<summary>Full changelog<\/summary>$/,/^<\/details>$/p' "$notes" | grep -Fx '* Example pull request' >/dev/null
 printf 'Release notes tests passed.\n'
