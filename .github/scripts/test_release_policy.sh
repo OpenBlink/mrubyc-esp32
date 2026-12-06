@@ -3,6 +3,7 @@ set -euo pipefail
 
 validator=$(realpath "$(dirname "$0")/validate_release.sh")
 upload_workflow=$(realpath "$(dirname "$0")/../workflows/upload.yml")
+renderer=$(realpath "$(dirname "$0")/render_release_notes.sh")
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
@@ -86,3 +87,25 @@ if ! sed -n '/^  production:$/,/^  release:$/p' "$upload_workflow" | grep -E '^ 
 fi
 RELEASES='[{"unexpected":[]}]' reject 'no existing Release' bash "$validator" --publish-check
 printf 'Release policy tests passed.\n'
+
+gh() {
+  [[ $# == 10 &&
+    "$*" == 'api --method POST repos/test/test/releases/generate-notes -f tag_name=v3.4.1.1 -f configuration_file_path=.github/release.yml --jq .body' ]] ||
+    return 2
+  [[ "${NOTES_ERROR:-false}" != true ]] || { printf 'Notes API unavailable\n' >&2; return 1; }
+  printf '%s\n' '## Other changes' '' '* Example pull request'
+}
+export -f gh
+export GH_REPO=test/test
+archive=mrubyc-esp32_3.4.1~1.tgz
+sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+bash "$renderer" 3.4.1~1 v3.4.1.1 "$archive" "$sha256" > notes.md
+grep -Fxq 'idf.py add-dependency "openblink/mrubyc-esp32==3.4.1~1"' notes.md
+grep -Fq 'https://components.espressif.com/components/openblink/mrubyc-esp32/versions/3.4.1~1' notes.md
+grep -Fq 'https://github.com/test/test/blob/v3.4.1.1/README.md#requirements' notes.md
+grep -Fq "https://github.com/test/test/releases/download/v3.4.1.1/$archive" notes.md
+grep -Fq "'$sha256' '$archive' | sha256sum --check" notes.md
+grep -Fxq "  --source-ref 'refs/tags/v3.4.1.1'" notes.md
+sed -n '/^<summary>Full changelog<\/summary>$/,/^<\/details>$/p' notes.md | grep -Fx '* Example pull request' >/dev/null
+NOTES_ERROR=true reject 'Notes API unavailable' bash "$renderer" 3.4.1~1 v3.4.1.1 "$archive" "$sha256"
+printf 'Release notes tests passed.\n'
