@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+env:
+  STAGING_NAMESPACE: uist1idrju3i
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -108,7 +111,7 @@ jobs:
           archive=(dist/*.tgz)
           printf '%s  %s\n' "$ARCHIVE_SHA256" "${archive[0]}" | sha256sum --check
           python -m pip install -r .github/requirements.txt
-          python tools/upload_package.py --staging "${archive[@]}"
+          python tools/upload_package.py --staging --namespace "$STAGING_NAMESPACE" "${archive[@]}"
 
   staging-smoke:
     runs-on: ubuntu-26.04
@@ -124,7 +127,7 @@ jobs:
         run: |
           docker run --init --rm --pull=missing \
             -v "$GITHUB_WORKSPACE:/work/mrubyc-esp32:ro" -w /work/mrubyc-esp32 \
-            "$IMAGE" bash tools/smoke_registry.sh "$VERSION"
+            "$IMAGE" bash tools/smoke_registry.sh "$STAGING_NAMESPACE" "$VERSION"
 
   production:
     runs-on: ubuntu-26.04
