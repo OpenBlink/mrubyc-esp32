@@ -137,7 +137,7 @@
           "content": "tools/verify_idf.sh runs inside the pinned espressif/idf container: the cache_safe profile must fail with the expected #error, test_app then builds for esp32/esp32c3/esp32s3/esp32c6 and alternate sdkconfig.ci profiles. QEMU runs seven ESP32 profiles and the hello and vm_tasks examples on esp32/esp32c3 via tools/check_qemu.py. m5stack gets a build-only check on esp32s3."
         },
         {
-          "content": "build.yml builds a matrix of ESP-IDF 5.5.7, 6.0.3, and 6.1.1 images pinned by sha256 digest, with ccache and tool caches keyed on sources and tools. workflow-lint.yml runs actionlint (with .github/actionlint.yaml registering ubuntu-26.04 labels) and ShellCheck; security.yml and scorecard.yml audit the workflows themselves."
+          "content": "build.yml builds a matrix of ESP-IDF 5.5.7, 6.0.3, and 6.1.1 images pinned by sha256 digest, with ccache and tool caches keyed on sources and tools. The build-complete job fans the matrix into the stable IDF matrix check. workflow-lint.yml runs actionlint (with .github/actionlint.yaml registering ubuntu-26.04 labels) and ShellCheck; security.yml and scorecard.yml audit the workflows themselves."
         }
       ]
     },
