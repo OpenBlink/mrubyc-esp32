@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
 /*! @file
   @brief
   Hardware abstraction layer
@@ -17,7 +18,6 @@
 
 /***** Feature test switches ************************************************/
 /***** System headers *******************************************************/
-#include <stdbool.h>
 #include <unistd.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -76,27 +76,11 @@ void mrbc_hal_disable_irq(void);
 #endif
 
 void mrbc_hal_abort(const char *s);
-bool mrubyc_console_try_write(int fd, const void *bytes, size_t length);
+int mrbc_hal_write(int fd, const void *buf, int nbytes);
+void mrbc_hal_set_console_sink(void (*sink)(int fd, const void *buf, int nbytes));
 
 
 /***** Inline functions *****************************************************/
-
-//================================================================
-/*!@brief
-  Write
-
-  @param  fd    dummy, but 1.
-  @param  buf   pointer of buffer.
-  @param  nbytes        output byte length.
-*/
-inline static int mrbc_hal_write(int fd, const void *buf, int nbytes)
-{
-  if( fd == STDOUT_FILENO && nbytes > 0 && buf != NULL && !xPortInIsrContext() &&
-      mrubyc_console_try_write(fd, buf, (size_t)nbytes) ) {
-    return nbytes;
-  }
-  return write(fd, buf, nbytes);
-}
 
 //================================================================
 /*!@brief

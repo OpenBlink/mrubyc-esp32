@@ -4,7 +4,6 @@
 
 #include "sdkconfig.h"
 #include "mrubyc.h"
-#include "mrubyc_console.h"
 #include "hello_bytecode.h"
 
 _Static_assert(MRBC_EXCEPTION_CALL_NEST_LEVEL == CONFIG_MRUBYC_EXCEPTION_CALL_NEST_LEVEL,
@@ -222,9 +221,12 @@ struct console_sample {
   int fd;
 };
 
-static void capture_console(void *user, int fd, const void *bytes, size_t length)
+static struct console_sample sink_output;
+
+static void capture_console(int fd, const void *bytes, int nbytes)
 {
-  struct console_sample *output = user;
+  struct console_sample *output = &sink_output;
+  const size_t length = (size_t)nbytes;
   output->fd = fd;
   output->length = length;
   if (length <= sizeof(output->bytes)) memcpy(output->bytes, bytes, length);
@@ -232,16 +234,15 @@ static void capture_console(void *user, int fd, const void *bytes, size_t length
 
 static void check_console_sink(void)
 {
-  struct console_sample output = {0};
-
-  mrubyc_console_set_sink(capture_console, &output);
-  mrbc_nprint(console_payload, sizeof(output.bytes));
+  sink_output = (struct console_sample){0};
+  mrbc_hal_set_console_sink(capture_console);
+  mrbc_nprint(console_payload, sizeof(sink_output.bytes));
   static const char stderr_message[] = "Console stderr bypassed\n";
   if (mrbc_hal_write(2, stderr_message, sizeof(stderr_message) - 1) !=
       sizeof(stderr_message) - 1) abort();
-  mrubyc_console_set_sink(NULL, NULL);
-  if (output.fd != 1 || output.length != sizeof(output.bytes) ||
-      memcmp(output.bytes, console_payload, sizeof(output.bytes))) abort();
+  mrbc_hal_set_console_sink(NULL);
+  if (sink_output.fd != 1 || sink_output.length != sizeof(sink_output.bytes) ||
+      memcmp(sink_output.bytes, console_payload, sizeof(sink_output.bytes))) abort();
   mrbc_print("Console default restored\n");
 }
 #endif

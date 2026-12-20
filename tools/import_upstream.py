@@ -1,7 +1,6 @@
 import argparse
 import hashlib
 import filecmp
-import os
 import re
 import shutil
 import subprocess
@@ -68,7 +67,7 @@ def check_build_sources(expected, root):
     cmake = re.sub(r"#[^\n]*", "", (root / "CMakeLists.txt").read_text())
     registrations = re.findall(r"\bidf_component_register\s*\(([^()]*)\)", cmake)
     expected_root = 'set(mrubyc_dir "${CMAKE_CURRENT_LIST_DIR}/vendor/mrubyc")'
-    source_dirs = {'"${mrubyc_dir}/src"', '"${mrubyc_dir}/hal/esp32"'}
+    source_dirs = {'"${mrubyc_dir}/src"', '"hal"'}
     if len(registrations) != 1 or expected_root not in cmake:
         raise ValueError("Expected ESP-IDF registration of the bundled mruby/c library")
     args = registrations[0].split()
@@ -79,8 +78,8 @@ def check_build_sources(expected, root):
 
     cmake_sources = sorted(
         path.name
-        for directory in ("src", "hal/esp32")
-        for path in (expected / directory).iterdir()
+        for directory in (expected / "src", root / "hal")
+        for path in directory.iterdir()
         if path.is_file() and path.suffix in {".c", ".cpp", ".S"}
     )
     if cmake_sources != upstream_sources:
@@ -88,21 +87,7 @@ def check_build_sources(expected, root):
                          f"  upstream: {' '.join(upstream_sources)}\n  ESP-IDF:  {' '.join(cmake_sources)}")
 
 
-def apply_hal_patches(directory, root):
-    patches = sorted((root / "patches").glob("*.patch"))
-    if not patches:
-        raise ValueError("No ESP32 HAL patches found in patches/")
-    for patch in patches:
-        try:
-            subprocess.run(
-                ["git", "apply", "--whitespace=nowarn", str(patch)],
-                cwd=directory, env={**os.environ, "GIT_CEILING_DIRECTORIES": str(directory.parent)}, check=True,
-            )
-        except subprocess.CalledProcessError as error:
-            raise ValueError(f"Cannot apply ESP32 HAL patch: {patch.name}") from error
-
-
-def stage_vendor(staging, archive, root):
+def stage_vendor(staging, archive):
     if archive is None:
         archive = staging / ASSET
         subprocess.run(
@@ -125,10 +110,7 @@ def stage_vendor(staging, archive, root):
     if unexpected:
         raise ValueError(f"Unexpected upstream src entries; review before importing: {', '.join(unexpected)}")
 
-    snapshot(source / "hal/esp32")
     replacement = staging / "vendor"
-    shutil.copytree(source / "hal/esp32", replacement / "hal/esp32")
-    apply_hal_patches(replacement / "hal/esp32", root)
     shutil.copytree(source / "src", replacement / "src")
     for license_name in ("LICENSE", "LICENSE.unicode"):
         shutil.copyfile(source / license_name, replacement / license_name)
@@ -145,13 +127,13 @@ def run(mode, archive, root):
     version = RELEASE.removeprefix("release")
     with TemporaryDirectory(dir=current.parent if mode == "import" else None) as temporary:
         staging = Path(temporary)
-        replacement = stage_vendor(staging, archive, root)
+        replacement = stage_vendor(staging, archive)
         if mode == "check":
             compare_vendor(replacement, current)
             check_build_sources(replacement, root)
             if versions[0] != version:
                 raise ValueError(f"idf_component.yml version {versions[0]} does not match {RELEASE}")
-            print(f"Verified vendor/mrubyc, CMake sources and idf_component.yml against {RELEASE} with local HAL patches")
+            print(f"Verified vendor/mrubyc, CMake sources and idf_component.yml against {RELEASE}")
             return
 
         previous_compiler, previous_rite = bytecode_compatibility(current)
