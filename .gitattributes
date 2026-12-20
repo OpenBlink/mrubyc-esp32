@@ -1,1 +1,2 @@
 vendor/mrubyc/** -text
+patches/*.patch -text
