@@ -1,5 +1,8 @@
 raise "Unexpected sprintf result" unless sprintf("%d", 42) == "42"
 
+int_min = -2147483648
+raise "Unexpected 32-bit integer minimum" unless int_min == -2147483647 - 1
+
 values = [6, 7, 8]
 raise "Unexpected Array slice" unless values[1..2] == [7, 8]
 
