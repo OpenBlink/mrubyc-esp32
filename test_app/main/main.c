@@ -4,6 +4,7 @@
 
 #include "sdkconfig.h"
 #include "mrubyc.h"
+#include "mrubyc_console.h"
 #include "hello_bytecode.h"
 
 _Static_assert(MRBC_EXCEPTION_CALL_NEST_LEVEL == CONFIG_MRUBYC_EXCEPTION_CALL_NEST_LEVEL,
@@ -211,6 +212,40 @@ static void check_runtime_options(void)
 }
 #endif
 
+#if !defined(CONFIG_MRUBYC_TEST_PARITY) && !defined(CONFIG_MRUBYC_TEST_OOM) && \
+    !defined(CONFIG_MRUBYC_TEST_EXCEPTION)
+static const char console_payload[] = "sink-only\0payload";
+
+struct console_sample {
+  char bytes[sizeof(console_payload) - 1];
+  size_t length;
+  int fd;
+};
+
+static void capture_console(void *user, int fd, const void *bytes, size_t length)
+{
+  struct console_sample *output = user;
+  output->fd = fd;
+  output->length = length;
+  if (length <= sizeof(output->bytes)) memcpy(output->bytes, bytes, length);
+}
+
+static void check_console_sink(void)
+{
+  struct console_sample output = {0};
+
+  mrubyc_console_set_sink(capture_console, &output);
+  mrbc_nprint(console_payload, sizeof(output.bytes));
+  static const char stderr_message[] = "Console stderr bypassed\n";
+  if (mrbc_hal_write(2, stderr_message, sizeof(stderr_message) - 1) !=
+      sizeof(stderr_message) - 1) abort();
+  mrubyc_console_set_sink(NULL, NULL);
+  if (output.fd != 1 || output.length != sizeof(output.bytes) ||
+      memcmp(output.bytes, console_payload, sizeof(output.bytes))) abort();
+  mrbc_print("Console default restored\n");
+}
+#endif
+
 void app_main(void)
 {
   mrbc_init(pool, sizeof(pool));
@@ -236,6 +271,7 @@ void app_main(void)
   if (!mrbc_create_task(unhandled_bytecode, NULL) || mrbc_run() == 0) abort();
   puts("Scheduler returned the exception status");
 #else
+  check_console_sink();
   if (!mrbc_create_task(hello_bytecode, NULL)) abort();
   if (mrbc_run() != 0) abort();
 #endif

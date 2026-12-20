@@ -2,12 +2,14 @@ set(mrubyc_dir "${CMAKE_CURRENT_LIST_DIR}/vendor/mrubyc")
 
 idf_component_register(
     SRC_DIRS "${mrubyc_dir}/src" "${mrubyc_dir}/hal/esp32"
-    INCLUDE_DIRS "${mrubyc_dir}/src" "${mrubyc_dir}/hal/esp32"
+    INCLUDE_DIRS "${mrubyc_dir}/src" "${mrubyc_dir}/hal/esp32" "include"
     REQUIRES freertos
     PRIV_REQUIRES esp_driver_gptimer soc
 )
 
-target_sources(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/gptimer_compat.c")
+target_sources(${COMPONENT_LIB} PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/gptimer_compat.c"
+    "${CMAKE_CURRENT_LIST_DIR}/console_sink.c")
 
 target_compile_definitions(${COMPONENT_LIB} PUBLIC
     MAX_VM_COUNT=${CONFIG_MRUBYC_MAX_VM_COUNT}

@@ -17,11 +17,13 @@ EXPECTED = {
         b"Permanent task bypassed the teardown hook", b"Returned from app_main()",
     ],
     "nan_boxing": [
-        b"NaN boxing values verified", b"Hello from mruby/c", b"Timer wakeup complete",
+        b"NaN boxing values verified", b"Console stderr bypassed", b"Console default restored",
+        b"Hello from mruby/c", b"Timer wakeup complete",
         b"Returned from app_main()",
     ],
     "destructor_off": [
-        b"Instance released with destructors disabled", b"Hello from mruby/c", b"Timer wakeup complete",
+        b"Instance released with destructors disabled", b"Console stderr bypassed", b"Console default restored",
+        b"Hello from mruby/c", b"Timer wakeup complete",
         b"Returned from app_main()",
     ],
     "oom_default": [
@@ -62,6 +64,8 @@ def main(example, target, root, profile="default"):
         start = location + len(marker)
     if b"Guru Meditation Error" in output or (profile not in FATAL_PROFILES and b"abort() was called" in output):
         raise SystemExit("Firmware crashed")
+    if profile in {"nan_boxing", "destructor_off"} and b"sink-only" in output:
+        raise SystemExit("Registered sink output leaked to the default console")
     if profile in FATAL_PROFILES and (
         b"Returned from app_main()" in output or b"Pool exhaustion returned unexpectedly" in output
         or b"Scheduler returned the exception status" in output or b"watchdog got triggered" in output
