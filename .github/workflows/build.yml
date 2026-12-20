@@ -71,3 +71,17 @@ jobs:
             -e CCACHE_DIR=/cache/ccache -e CCACHE_MAXSIZE=350M -e XDG_CACHE_HOME=/cache \
             -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/work/mrubyc-esp32 \
             "$IMAGE" bash tools/verify_idf.sh
+
+  build-complete:
+    name: IDF matrix
+    needs: build
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Require every matrix job to pass
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          printf 'ESP-IDF matrix result: %s\n' "$BUILD_RESULT"
+          test "$BUILD_RESULT" = success
