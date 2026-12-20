@@ -27,7 +27,7 @@ jobs:
       - name: Install compiler build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ruby rake bison gperf
+          sudo apt-get install -y --no-install-recommends ruby rake
       - name: Verify example bytecode
         run: |
           bash tools/build_mrbc.sh "$RUNNER_TEMP/mrubyc-mrbc"
@@ -41,8 +41,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - idf: "5.5.6"
-            digest: sha256:bf72fe7a15c22849a9a94147301165a545fb8905d97c176cf748e3e4614cac84
+          - idf: "5.5.7"
+            digest: sha256:aa17bee083eb2dddc80b9e42303da1b37c2339cec539fcb38ebf32c5c3e5cafe
           - idf: "6.0.3"
             digest: sha256:54278f2c01e6e759502e2f04c9103589c17528923426f4d63193490c7a08f555
           - idf: "6.1.1"

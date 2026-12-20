@@ -6,13 +6,24 @@ check=false
 if [[ ${1:-} == --check ]]; then
   check=true
   shift
-  work=$(mktemp -d)
-  trap 'rm -rf "$work"' EXIT
 fi
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 mrbc=$(realpath -- "${1:?Usage: generate_bytecode.sh [--check] MRBC}")
-compiler_version=$(sed -n 's/^MRUBY_VERSION = "\(.*\)"$/\1/p' "$root/vendor/mrubyc/src/VERSION")
-if [[ -z "$compiler_version" ]] || [[ "$("$mrbc" --version)" != "mruby $compiler_version "* ]]; then
-  printf 'Expected mruby %s mrbc\n' "$compiler_version" >&2
+rite_version=$(sed -n 's/^static const char RITE_VERSION\[4\] = "\([^"]*\)";$/\1/p' "$root/vendor/mrubyc/src/load.c")
+if [[ ! $rite_version =~ ^[0-9A-Za-z]{4}$ ]]; then
+  printf 'Cannot determine the vendored RITE version\n' >&2
+  exit 1
+fi
+
+probe_rb="$work/probe.rb"
+probe_mrb="$work/probe.mrb"
+expected_rite="$work/expected-rite"
+printf 'nil\n' >"$probe_rb"
+printf 'RITE%s' "$rite_version" >"$expected_rite"
+"$mrbc" --remove-lv -o "$probe_mrb" "$probe_rb"
+if ! cmp -s -n 8 "$expected_rite" "$probe_mrb"; then
+  printf 'Expected mrbc emitting RITE%s bytecode\n' "$rite_version" >&2
   exit 1
 fi
 
