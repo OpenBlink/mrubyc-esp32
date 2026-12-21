@@ -232,17 +232,20 @@ static void capture_console(int fd, const void *bytes, int nbytes)
   if (length <= sizeof(output->bytes)) memcpy(output->bytes, bytes, length);
 }
 
-static void check_console_sink(void)
+static void check_write_handler(void)
 {
   sink_output = (struct console_sample){0};
-  mrbc_hal_set_console_sink(capture_console);
+  mrbc_hal_set_write_handler(capture_console);
   mrbc_nprint(console_payload, sizeof(sink_output.bytes));
-  static const char stderr_message[] = "Console stderr bypassed\n";
-  if (mrbc_hal_write(2, stderr_message, sizeof(stderr_message) - 1) !=
-      sizeof(stderr_message) - 1) abort();
-  mrbc_hal_set_console_sink(NULL);
   if (sink_output.fd != 1 || sink_output.length != sizeof(sink_output.bytes) ||
       memcmp(sink_output.bytes, console_payload, sizeof(sink_output.bytes))) abort();
+  static const char stderr_message[] = "sink-stderr";
+  if (mrbc_hal_write(2, stderr_message, sizeof(stderr_message) - 1) !=
+      sizeof(stderr_message) - 1 || sink_output.fd != 2 ||
+      sink_output.length != sizeof(stderr_message) - 1 ||
+      memcmp(sink_output.bytes, stderr_message, sizeof(stderr_message) - 1)) abort();
+  puts("Console stderr captured");
+  mrbc_hal_set_write_handler(NULL);
   mrbc_print("Console default restored\n");
 }
 #endif
@@ -272,7 +275,7 @@ void app_main(void)
   if (!mrbc_create_task(unhandled_bytecode, NULL) || mrbc_run() == 0) abort();
   puts("Scheduler returned the exception status");
 #else
-  check_console_sink();
+  check_write_handler();
   if (!mrbc_create_task(hello_bytecode, NULL)) abort();
   if (mrbc_run() != 0) abort();
 #endif

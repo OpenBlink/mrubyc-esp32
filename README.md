@@ -85,23 +85,22 @@ The mruby compiler emits the opcodes used by these scripts. Its VM, C API and ge
 ### Redirect the mruby/c console
 
 Include `<hal.h>` and call
-`mrbc_hal_set_console_sink(sink)` to replace mruby/c HAL stdout output.
-The sink receives `(fd, buf, nbytes)` synchronously in the calling
-task. The buffer may contain NUL bytes and
-is valid only for the duration of the call. Copy it before returning if
-needed. Keep the callback short and nonblocking, and do not reenter the
-VM or its console from the sink.
+`mrbc_hal_set_write_handler(handler)` to replace task-context
+`mrbc_hal_write` output for all file descriptors, including stdout and
+stderr. The handler receives `(fd, buf, nbytes)` synchronously, and
+`mrbc_hal_write` returns `nbytes` after the handler returns. The buffer
+may contain NUL bytes and is valid only for the duration of the call.
+Keep the handler short and nonblocking, and do not reenter the VM or HAL
+output from it.
 
-Register or clear the sink from task context only.
-`mrbc_hal_set_console_sink(NULL)` restores the default. The HAL loads the
+Register or clear the handler from task context only.
+`mrbc_hal_set_write_handler(NULL)` restores the default. The HAL loads the
 callback without a spinlock; changing it does not wait for an in-flight
 callback. Synchronize any callback-owned state separately. This API does
 not make the VM thread-safe.
 
-The VM console and direct HAL writes to fd 1 (stdout) use the sink.
-Other descriptors (including stderr), SDK logging and HAL writes from
-ISRs stay on their original paths.
-Ordinary output uses the original ESP-IDF `write(fd, ...)` HAL when no sink is set.
+HAL writes from ISRs bypass the handler and use ESP-IDF `write(fd, ...)`,
+as do writes when no handler is set. SDK logging is unaffected.
 
 ## Configuration
 

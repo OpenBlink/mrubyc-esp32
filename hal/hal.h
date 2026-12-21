@@ -77,7 +77,7 @@ void mrbc_hal_disable_irq(void);
 
 void mrbc_hal_abort(const char *s);
 int mrbc_hal_write(int fd, const void *buf, int nbytes);
-void mrbc_hal_set_console_sink(void (*sink)(int fd, const void *buf, int nbytes));
+void mrbc_hal_set_write_handler(void (*handler)(int fd, const void *buf, int nbytes));
 
 
 /***** Inline functions *****************************************************/
