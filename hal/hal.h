@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
 /*! @file
   @brief
   Hardware abstraction layer
@@ -75,22 +76,11 @@ void mrbc_hal_disable_irq(void);
 #endif
 
 void mrbc_hal_abort(const char *s);
+int mrbc_hal_write(int fd, const void *buf, int nbytes);
+void mrbc_hal_set_write_handler(void (*handler)(int fd, const void *buf, int nbytes));
 
 
 /***** Inline functions *****************************************************/
-
-//================================================================
-/*!@brief
-  Write
-
-  @param  fd    dummy, but 1.
-  @param  buf   pointer of buffer.
-  @param  nbytes        output byte length.
-*/
-inline static int mrbc_hal_write(int fd, const void *buf, int nbytes)
-{
-  return write(fd, buf, nbytes);
-}
 
 //================================================================
 /*!@brief

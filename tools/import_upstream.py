@@ -67,7 +67,7 @@ def check_build_sources(expected, root):
     cmake = re.sub(r"#[^\n]*", "", (root / "CMakeLists.txt").read_text())
     registrations = re.findall(r"\bidf_component_register\s*\(([^()]*)\)", cmake)
     expected_root = 'set(mrubyc_dir "${CMAKE_CURRENT_LIST_DIR}/vendor/mrubyc")'
-    source_dirs = {'"${mrubyc_dir}/src"', '"${mrubyc_dir}/hal/esp32"'}
+    source_dirs = {'"${mrubyc_dir}/src"', '"hal"'}
     if len(registrations) != 1 or expected_root not in cmake:
         raise ValueError("Expected ESP-IDF registration of the bundled mruby/c library")
     args = registrations[0].split()
@@ -78,8 +78,8 @@ def check_build_sources(expected, root):
 
     cmake_sources = sorted(
         path.name
-        for directory in ("src", "hal/esp32")
-        for path in (expected / directory).iterdir()
+        for directory in (expected / "src", root / "hal")
+        for path in directory.iterdir()
         if path.is_file() and path.suffix in {".c", ".cpp", ".S"}
     )
     if cmake_sources != upstream_sources:
@@ -110,10 +110,8 @@ def stage_vendor(staging, archive):
     if unexpected:
         raise ValueError(f"Unexpected upstream src entries; review before importing: {', '.join(unexpected)}")
 
-    snapshot(source / "hal/esp32")
     replacement = staging / "vendor"
     shutil.copytree(source / "src", replacement / "src")
-    shutil.copytree(source / "hal/esp32", replacement / "hal/esp32")
     for license_name in ("LICENSE", "LICENSE.unicode"):
         shutil.copyfile(source / license_name, replacement / license_name)
     return replacement

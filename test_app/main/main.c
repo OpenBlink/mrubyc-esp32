@@ -211,6 +211,45 @@ static void check_runtime_options(void)
 }
 #endif
 
+#if !defined(CONFIG_MRUBYC_TEST_PARITY) && !defined(CONFIG_MRUBYC_TEST_OOM) && \
+    !defined(CONFIG_MRUBYC_TEST_EXCEPTION)
+static const char console_payload[] = "sink-only\0payload";
+
+struct console_sample {
+  char bytes[sizeof(console_payload) - 1];
+  size_t length;
+  int fd;
+};
+
+static struct console_sample sink_output;
+
+static void capture_console(int fd, const void *bytes, int nbytes)
+{
+  struct console_sample *output = &sink_output;
+  const size_t length = (size_t)nbytes;
+  output->fd = fd;
+  output->length = length;
+  if (length <= sizeof(output->bytes)) memcpy(output->bytes, bytes, length);
+}
+
+static void check_write_handler(void)
+{
+  sink_output = (struct console_sample){0};
+  mrbc_hal_set_write_handler(capture_console);
+  mrbc_nprint(console_payload, sizeof(sink_output.bytes));
+  if (sink_output.fd != 1 || sink_output.length != sizeof(sink_output.bytes) ||
+      memcmp(sink_output.bytes, console_payload, sizeof(sink_output.bytes))) abort();
+  static const char stderr_message[] = "sink-stderr";
+  if (mrbc_hal_write(2, stderr_message, sizeof(stderr_message) - 1) !=
+      sizeof(stderr_message) - 1 || sink_output.fd != 2 ||
+      sink_output.length != sizeof(stderr_message) - 1 ||
+      memcmp(sink_output.bytes, stderr_message, sizeof(stderr_message) - 1)) abort();
+  puts("Console stderr captured");
+  mrbc_hal_set_write_handler(NULL);
+  mrbc_print("Console default restored\n");
+}
+#endif
+
 void app_main(void)
 {
   mrbc_init(pool, sizeof(pool));
@@ -236,6 +275,7 @@ void app_main(void)
   if (!mrbc_create_task(unhandled_bytecode, NULL) || mrbc_run() == 0) abort();
   puts("Scheduler returned the exception status");
 #else
+  check_write_handler();
   if (!mrbc_create_task(hello_bytecode, NULL)) abort();
   if (mrbc_run() != 0) abort();
 #endif
